@@ -1,6 +1,7 @@
 /**
- * COMPASS SEXTANT - Core Game & Start Screen (Phase 2)
- * Includes animated ocean wave background, menu navigation, and compass gameplay.
+ * COMPASS SEXTANT - Cartographer 2D Ocean Environment (Phase 3)
+ * Renders animated ocean waves, sea chart graticules, rhumb lines,
+ * islands with contours, and navigation markers.
  */
 
 (() => {
@@ -10,18 +11,58 @@
     // 1. Configuration & Constants
     // -------------------------------------------------------------------------
     const CONFIG = {
-        OCEAN_TOP: '#041224',
-        OCEAN_BOTTOM: '#082644',
+        OCEAN_TOP: '#041426',
+        OCEAN_BOTTOM: '#082c4c',
         WAVE_COLORS: [
-            'rgba(76, 201, 240, 0.10)',
-            'rgba(56, 163, 219, 0.14)',
-            'rgba(212, 166, 74, 0.08)'
+            'rgba(76, 201, 240, 0.08)',
+            'rgba(56, 163, 219, 0.11)',
+            'rgba(212, 166, 74, 0.06)'
         ],
+        CHART_GRID_COLOR: 'rgba(212, 166, 74, 0.13)',
+        RHUMB_LINE_COLOR: 'rgba(212, 166, 74, 0.09)',
         COMPASS_COLOR: '#d4a64a',
         NEEDLE_NORTH_COLOR: '#ef476f',
         NEEDLE_SOUTH_COLOR: '#eef3f8',
         ROTATION_SPEED: 120
     };
+
+    // Normalized (0..1) island definitions for responsive placement
+    const ISLANDS = [
+        {
+            name: 'Isle of Astrolabe',
+            nx: 0.22,
+            ny: 0.34,
+            rx: 58,
+            ry: 40,
+            rotation: -0.25,
+            hasBeacon: true
+        },
+        {
+            name: 'Coral Atoll',
+            nx: 0.76,
+            ny: 0.28,
+            rx: 46,
+            ry: 32,
+            rotation: 0.4,
+            hasBeacon: false
+        },
+        {
+            name: 'Cape Meridian',
+            nx: 0.72,
+            ny: 0.74,
+            rx: 68,
+            ry: 44,
+            rotation: -0.15,
+            hasBeacon: true
+        }
+    ];
+
+    // Normalized (0..1) navigation buoys / waypoints
+    const MARKERS = [
+        { label: 'W-1', nx: 0.38, ny: 0.48 },
+        { label: 'N-4', nx: 0.54, ny: 0.25 },
+        { label: 'E-7', nx: 0.62, ny: 0.58 }
+    ];
 
     // -------------------------------------------------------------------------
     // 2. Game State
@@ -77,25 +118,11 @@
     }
 
     function bindMenuEvents() {
-        btnPlay.addEventListener('click', () => {
-            setScreen('PLAYING');
-        });
-
-        btnInstructions.addEventListener('click', () => {
-            setScreen('INSTRUCTIONS');
-        });
-
-        btnLevels.addEventListener('click', () => {
-            setScreen('LEVELS');
-        });
-
-        btnInstructionsBack.addEventListener('click', () => {
-            setScreen('MENU');
-        });
-
-        btnLevelsBack.addEventListener('click', () => {
-            setScreen('MENU');
-        });
+        btnPlay.addEventListener('click', () => setScreen('PLAYING'));
+        btnInstructions.addEventListener('click', () => setScreen('INSTRUCTIONS'));
+        btnLevels.addEventListener('click', () => setScreen('LEVELS'));
+        btnInstructionsBack.addEventListener('click', () => setScreen('MENU'));
+        btnLevelsBack.addEventListener('click', () => setScreen('MENU'));
 
         levelButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -105,8 +132,7 @@
                 state.selectedLevel = Number(btn.dataset.level);
                 state.selectedLevelName = btn.dataset.name;
 
-                const label = `Level ${state.selectedLevel} — ${state.selectedLevelName}`;
-                menuSelectedLevel.textContent = label;
+                menuSelectedLevel.textContent = `Level ${state.selectedLevel} — ${state.selectedLevelName}`;
                 hudLevel.textContent = `${state.selectedLevel} - ${state.selectedLevelName}`;
             });
         });
@@ -166,7 +192,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 7. Rendering (Animated Ocean + Compass Rose)
+    // 7. Rendering: Ocean, Sea Chart, Islands, Markers, Compass
     // -------------------------------------------------------------------------
     function drawOceanBackground() {
         const grad = ctx.createLinearGradient(0, 0, 0, state.height);
@@ -175,18 +201,17 @@
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, state.width, state.height);
 
-        // Animated layered sine waves
         CONFIG.WAVE_COLORS.forEach((color, idx) => {
-            const amplitude = 12 + idx * 7;
+            const amplitude = 10 + idx * 6;
             const frequency = 0.008 + idx * 0.003;
-            const speed = 1.1 + idx * 0.45;
-            const baseY = state.height * (0.48 + idx * 0.14);
+            const speed = 1.0 + idx * 0.4;
+            const baseY = state.height * (0.45 + idx * 0.16);
 
             ctx.fillStyle = color;
             ctx.beginPath();
             ctx.moveTo(0, state.height);
 
-            for (let x = 0; x <= state.width; x += 12) {
+            for (let x = 0; x <= state.width; x += 14) {
                 const y = baseY + Math.sin(x * frequency + state.elapsedTime * speed) * amplitude;
                 ctx.lineTo(x, y);
             }
@@ -195,6 +220,139 @@
             ctx.closePath();
             ctx.fill();
         });
+    }
+
+    function drawSeaChart() {
+        const step = 64;
+        ctx.save();
+        ctx.strokeStyle = CONFIG.CHART_GRID_COLOR;
+        ctx.lineWidth = 1;
+
+        for (let x = step; x < state.width; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, state.height);
+            ctx.stroke();
+        }
+
+        for (let y = step; y < state.height; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(state.width, y);
+            ctx.stroke();
+        }
+
+        // Rhumb lines radiating from chart center
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.5;
+        const maxR = Math.hypot(state.width, state.height);
+        ctx.strokeStyle = CONFIG.RHUMB_LINE_COLOR;
+
+        for (let i = 0; i < 16; i++) {
+            const angle = (i * Math.PI) / 8;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    function drawIsland(island) {
+        const x = island.nx * state.width;
+        const y = island.ny * state.height;
+        const scale = Math.min(state.width, state.height) / 720;
+        const rx = island.rx * Math.max(0.65, scale);
+        const ry = island.ry * Math.max(0.65, scale);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(island.rotation);
+
+        // Shallow reef halo
+        ctx.fillStyle = 'rgba(76, 201, 240, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 1.28, ry * 1.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sandy shoreline
+        ctx.fillStyle = '#c2a878';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lush interior
+        ctx.fillStyle = '#2d6a4f';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.78, ry * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Topographic contour
+        ctx.strokeStyle = 'rgba(212, 166, 74, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.45, ry * 0.42, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Island label
+        ctx.fillStyle = 'rgba(238, 243, 248, 0.85)';
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(island.name.toUpperCase(), x, y + ry + 18);
+
+        // Lighthouse / Beacon pulse
+        if (island.hasBeacon) {
+            const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 3);
+            ctx.fillStyle = `rgba(255, 209, 102, ${0.35 + pulse * 0.55})`;
+            ctx.beginPath();
+            ctx.arc(x, y - ry * 0.2, 4 + pulse * 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function drawNavigationMarkers() {
+        ctx.save();
+        // Dotted sea route connecting markers
+        ctx.strokeStyle = 'rgba(76, 201, 240, 0.35)';
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        MARKERS.forEach((m, idx) => {
+            const mx = m.nx * state.width;
+            const my = m.ny * state.height;
+            if (idx === 0) ctx.moveTo(mx, my);
+            else ctx.lineTo(mx, my);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Buoy markers
+        MARKERS.forEach((m, idx) => {
+            const mx = m.nx * state.width;
+            const my = m.ny * state.height;
+            const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 2.5 + idx);
+
+            ctx.strokeStyle = `rgba(76, 201, 240, ${0.25 + pulse * 0.4})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(mx, my, 8 + pulse * 4, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#4cc9f0';
+            ctx.beginPath();
+            ctx.arc(mx, my, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(147, 171, 196, 0.9)';
+            ctx.font = '600 10px ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(m.label, mx + 10, my + 3);
+        });
+
+        ctx.restore();
     }
 
     function drawCompassRose(cx, cy, radius) {
@@ -235,11 +393,15 @@
 
     function render() {
         drawOceanBackground();
+        drawSeaChart();
 
         if (state.screen === 'PLAYING') {
+            ISLANDS.forEach(drawIsland);
+            drawNavigationMarkers();
+
             const cx = state.width / 2;
             const cy = state.height / 2;
-            const radius = Math.min(state.width, state.height) * 0.22;
+            const radius = Math.min(state.width, state.height) * 0.16;
             drawCompassRose(cx, cy, radius);
         }
     }
