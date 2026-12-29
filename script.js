@@ -54,6 +54,43 @@
         { pattern: 'orbit', baseNx: 0.26, baseNy: 0.50, amp: 0.05, speed: 1.1, phase: 0.7, radius: 18, x: 0, y: 0 }
     ];
 
+    // Safe sea lanes threading between moving shoals
+    const SEA_LANES = [
+        {
+            name: 'Western Channel',
+            points: [
+                { nx: 0.14, ny: 0.62 },
+                { nx: 0.34, ny: 0.58 },
+                { nx: 0.46, ny: 0.44 }
+            ],
+            progress: 0,
+            cleared: false,
+            reward: 100
+        },
+        {
+            name: 'Northern Passage',
+            points: [
+                { nx: 0.48, ny: 0.20 },
+                { nx: 0.58, ny: 0.26 },
+                { nx: 0.72, ny: 0.18 }
+            ],
+            progress: 0,
+            cleared: false,
+            reward: 150
+        },
+        {
+            name: 'Eastern Strait',
+            points: [
+                { nx: 0.56, ny: 0.64 },
+                { nx: 0.74, ny: 0.58 },
+                { nx: 0.88, ny: 0.46 }
+            ],
+            progress: 0,
+            cleared: false,
+            reward: 150
+        }
+    ];
+
     // -------------------------------------------------------------------------
     // 2. Game State
     // -------------------------------------------------------------------------
@@ -70,6 +107,9 @@
         needleAngleRad: -Math.PI / 2,
         latitudeDeg: 14.5,
         shoalHitTimer: 0,
+        laneRewardTimer: 0,
+        lastRewardText: '',
+        score: 0,
         keys: new Set(),
         ship: {
             x: 0,
@@ -93,6 +133,8 @@
     const hudHeading = document.getElementById('hud-heading');
     const hudLat = document.getElementById('hud-lat');
     const hudMirrors = document.getElementById('hud-mirrors');
+    const hudLanes = document.getElementById('hud-lanes');
+    const hudScore = document.getElementById('hud-score');
     const hudStatus = document.getElementById('hud-status');
 
     const startScreen = document.getElementById('start-screen');
@@ -272,14 +314,24 @@
             updateShip(dt);
             updateMirrors(dt);
             updateShoals(dt);
+            updateSeaLanes();
         }
 
         const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
+        const clearedLanes = SEA_LANES.filter((l) => l.cleared).length;
         hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
+        hudLanes.textContent = `${clearedLanes} / ${SEA_LANES.length}`;
+        hudScore.textContent = String(state.score);
+
         if (state.screen === 'PLAYING') {
             if (state.shoalHitTimer > 0) {
                 state.shoalHitTimer -= dt;
                 hudStatus.textContent = 'SHOAL HIT!';
+            } else if (state.laneRewardTimer > 0) {
+                state.laneRewardTimer -= dt;
+                hudStatus.textContent = state.lastRewardText;
+            } else if (alignedCount === HORIZON_MIRRORS.length && clearedLanes === SEA_LANES.length) {
+                hudStatus.textContent = 'VOYAGE COMPLETE';
             } else {
                 hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
             }
@@ -287,6 +339,29 @@
 
         hudHeading.textContent = `${String(Math.round(state.headingDeg)).padStart(3, '0')}°`;
         hudLat.textContent = `${state.latitudeDeg.toFixed(1)}° N`;
+    }
+
+    function updateSeaLanes() {
+        const ship = state.ship;
+        const checkpointRadius = 34;
+
+        SEA_LANES.forEach((lane) => {
+            if (lane.cleared) return;
+
+            const targetPt = lane.points[lane.progress];
+            const tx = targetPt.nx * state.width;
+            const ty = targetPt.ny * state.height;
+
+            if (Math.hypot(ship.x - tx, ship.y - ty) <= checkpointRadius) {
+                lane.progress += 1;
+                if (lane.progress >= lane.points.length) {
+                    lane.cleared = true;
+                    state.score += lane.reward;
+                    state.laneRewardTimer = 1.6;
+                    state.lastRewardText = `${lane.name.toUpperCase()} +${lane.reward}`;
+                }
+            }
+        });
     }
 
     function updateShoals() {
@@ -706,12 +781,83 @@
         });
     }
 
+    function drawSeaLanes() {
+        SEA_LANES.forEach((lane) => {
+            ctx.save();
+
+            // Safe corridor band
+            ctx.strokeStyle = lane.cleared
+                ? 'rgba(76, 201, 240, 0.22)'
+                : 'rgba(6, 214, 160, 0.16)';
+            ctx.lineWidth = 24;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            lane.points.forEach((p, idx) => {
+                const px = p.nx * state.width;
+                const py = p.ny * state.height;
+                if (idx === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+
+            // Centerline guidance
+            ctx.strokeStyle = lane.cleared
+                ? 'rgba(76, 201, 240, 0.6)'
+                : 'rgba(6, 214, 160, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Waypoint checkpoints & next target pulse
+            lane.points.forEach((p, idx) => {
+                const px = p.nx * state.width;
+                const py = p.ny * state.height;
+                const completed = lane.cleared || idx < lane.progress;
+                const isNext = !lane.cleared && idx === lane.progress;
+
+                ctx.fillStyle = completed
+                    ? '#4cc9f0'
+                    : isNext
+                        ? '#06d6a0'
+                        : 'rgba(238, 243, 248, 0.45)';
+                ctx.beginPath();
+                ctx.arc(px, py, isNext ? 6 : 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (isNext) {
+                    const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 4);
+                    ctx.strokeStyle = `rgba(6, 214, 160, ${0.4 + pulse * 0.5})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(px, py, 12 + pulse * 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            });
+
+            // Lane label
+            const mid = lane.points[1];
+            ctx.fillStyle = lane.cleared ? '#4cc9f0' : 'rgba(6, 214, 160, 0.9)';
+            ctx.font = '600 10px ui-monospace, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(
+                lane.cleared ? `${lane.name} ✓` : `${lane.name} (${lane.progress}/${lane.points.length})`,
+                mid.nx * state.width,
+                mid.ny * state.height - 18
+            );
+
+            ctx.restore();
+        });
+    }
+
     function render() {
         drawOceanBackground();
         drawSeaChart();
 
         if (state.screen === 'PLAYING') {
             ISLANDS.forEach(drawIsland);
+            drawSeaLanes();
             drawNavigationMarkers();
             drawShoals();
             drawHorizonMirrors();
