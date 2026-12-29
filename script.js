@@ -121,6 +121,7 @@
         laneRewardTimer: 0,
         lastRewardText: '',
         score: 0,
+        levelCompleteShown: false,
         batteries: { a: 100, b: 100 },
         dashActive: false,
         keys: new Set(),
@@ -157,6 +158,10 @@
     const startScreen = document.getElementById('start-screen');
     const instructionsScreen = document.getElementById('instructions-screen');
     const levelsScreen = document.getElementById('levels-screen');
+    const levelCompleteScreen = document.getElementById('level-complete-screen');
+    const completeTitle = document.getElementById('complete-title');
+    const completeMessage = document.getElementById('complete-message');
+    const completeScore = document.getElementById('complete-score');
     const menuSelectedLevel = document.getElementById('menu-selected-level');
 
     const btnPlay = document.getElementById('btn-play');
@@ -164,6 +169,8 @@
     const btnLevels = document.getElementById('btn-levels');
     const btnInstructionsBack = document.getElementById('btn-instructions-back');
     const btnLevelsBack = document.getElementById('btn-levels-back');
+    const btnNextLevel = document.getElementById('btn-next-level');
+    const btnCompleteMenu = document.getElementById('btn-complete-menu');
     const levelButtons = document.querySelectorAll('.level-btn');
 
     // -------------------------------------------------------------------------
@@ -174,16 +181,40 @@
         startScreen.classList.toggle('hidden', nextScreen !== 'MENU');
         instructionsScreen.classList.toggle('hidden', nextScreen !== 'INSTRUCTIONS');
         levelsScreen.classList.toggle('hidden', nextScreen !== 'LEVELS');
+        levelCompleteScreen.classList.toggle('hidden', nextScreen !== 'LEVEL_COMPLETE');
 
-        hudStatus.textContent = nextScreen === 'PLAYING' ? 'SAILING' : 'MENU';
+        hudStatus.textContent = nextScreen === 'PLAYING' ? 'SAILING' : nextScreen === 'LEVEL_COMPLETE' ? 'COMPLETE' : 'MENU';
+    }
+
+    function resetLevelState() {
+        state.levelCompleteShown = false;
+        state.batteries.a = 100;
+        state.batteries.b = 100;
+        state.ship.x = state.width * 0.5;
+        state.ship.y = state.height * 0.5;
+        state.ship.vx = 0;
+        state.ship.vy = 0;
+        HORIZON_MIRRORS.forEach((m) => { m.aligned = false; });
+        SEA_LANES.forEach((l) => { l.progress = 0; l.cleared = false; });
     }
 
     function bindMenuEvents() {
-        btnPlay.addEventListener('click', () => setScreen('PLAYING'));
+        btnPlay.addEventListener('click', () => {
+            resetLevelState();
+            setScreen('PLAYING');
+        });
         btnInstructions.addEventListener('click', () => setScreen('INSTRUCTIONS'));
         btnLevels.addEventListener('click', () => setScreen('LEVELS'));
         btnInstructionsBack.addEventListener('click', () => setScreen('MENU'));
         btnLevelsBack.addEventListener('click', () => setScreen('MENU'));
+        btnCompleteMenu.addEventListener('click', () => setScreen('MENU'));
+        btnNextLevel.addEventListener('click', () => {
+            const nextLvl = state.selectedLevel < 3 ? state.selectedLevel + 1 : 1;
+            const targetBtn = Array.from(levelButtons).find((b) => Number(b.dataset.level) === nextLvl);
+            if (targetBtn) targetBtn.click();
+            resetLevelState();
+            setScreen('PLAYING');
+        });
 
         levelButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -378,6 +409,15 @@
                 hudStatus.textContent = state.lastRewardText;
             } else if (alignedCount === HORIZON_MIRRORS.length && clearedLanes === SEA_LANES.length) {
                 hudStatus.textContent = 'VOYAGE COMPLETE';
+                if (!state.levelCompleteShown) {
+                    state.levelCompleteShown = true;
+                    completeTitle.textContent = `LEVEL ${state.selectedLevel} COMPLETE`;
+                    completeMessage.textContent = state.selectedLevel === 1
+                        ? 'You mastered basic navigation, compass alignment, and safe sea lanes!'
+                        : `You conquered ${state.selectedLevelName}!`;
+                    completeScore.textContent = String(state.score);
+                    setScreen('LEVEL_COMPLETE');
+                }
             } else {
                 hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
             }
@@ -448,21 +488,23 @@
     function updateShoals() {
         const ship = state.ship;
         const t = state.elapsedTime;
+        const levelSpeedScale = state.selectedLevel === 1 ? 0.7 : 1 + (state.selectedLevel - 1) * 0.25;
 
         SHOALS.forEach((s) => {
             const cx = s.baseNx * state.width;
             const cy = s.baseNy * state.height;
             const ampPx = s.amp * Math.min(state.width, state.height);
+            const spd = s.speed * levelSpeedScale;
 
             if (s.pattern === 'horizontal') {
-                s.x = cx + Math.sin(t * s.speed + s.phase) * ampPx;
+                s.x = cx + Math.sin(t * spd + s.phase) * ampPx;
                 s.y = cy;
             } else if (s.pattern === 'vertical') {
                 s.x = cx;
-                s.y = cy + Math.sin(t * s.speed + s.phase) * ampPx;
+                s.y = cy + Math.sin(t * spd + s.phase) * ampPx;
             } else {
-                s.x = cx + Math.cos(t * s.speed + s.phase) * ampPx;
-                s.y = cy + Math.sin(t * s.speed + s.phase) * ampPx;
+                s.x = cx + Math.cos(t * spd + s.phase) * ampPx;
+                s.y = cy + Math.sin(t * spd + s.phase) * ampPx;
             }
 
             // Accurate circle-to-circle ship-to-shoal collision detection
@@ -1003,6 +1045,17 @@
             drawHorizonMirrors();
             drawShip();
             drawCompassRose(54, 54, 28);
+
+            if (state.selectedLevel === 1) {
+                ctx.fillStyle = 'rgba(238, 243, 248, 0.85)';
+                ctx.font = '600 11px ui-monospace, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(
+                    'TUTORIAL: Sail with WASD/Arrows • Align Mirrors [Q/E] • Follow Green Sea Lanes',
+                    state.width * 0.5,
+                    state.height - 16
+                );
+            }
         }
     }
 
