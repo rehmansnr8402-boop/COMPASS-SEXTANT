@@ -54,6 +54,7 @@
         height: 0,
         dpr: window.devicePixelRatio || 1,
         headingDeg: 0,
+        needleAngleRad: -Math.PI / 2,
         latitudeDeg: 14.5,
         keys: new Set(),
         ship: {
@@ -218,8 +219,9 @@
 
         const speed = Math.hypot(ship.vx, ship.vy);
         if (speed > 8) {
-            const targetAngle = Math.atan2(ship.vy, ship.vx);
-            ship.angle = lerpAngle(ship.angle, targetAngle, CONFIG.SHIP_TURN_SPEED * dt);
+            const velocityAngle = Math.atan2(ship.vy, ship.vx);
+            ship.angle = lerpAngle(ship.angle, velocityAngle, CONFIG.SHIP_TURN_SPEED * dt);
+            state.needleAngleRad = lerpAngle(state.needleAngleRad, velocityAngle, 12 * dt);
 
             // Spawn wake particles behind the stern
             if (Math.random() < 0.65) {
@@ -242,8 +244,8 @@
             }
         }
 
-        // Convert ship angle to nautical heading (0° = North / Up)
-        const deg = ((ship.angle * 180) / Math.PI + 90 + 360) % 360;
+        // Convert azimuth needle angle to nautical heading (0° = North / Up)
+        const deg = ((state.needleAngleRad * 180) / Math.PI + 90 + 360) % 360;
         state.headingDeg = deg;
         state.latitudeDeg = 14.5 + (0.5 - ship.y / Math.max(1, state.height)) * 10;
     }
@@ -468,17 +470,44 @@
         ctx.save();
         ctx.translate(cx, cy);
 
+        // Sextant / Azimuth bezel
+        ctx.fillStyle = 'rgba(4, 13, 24, 0.72)';
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.strokeStyle = CONFIG.COMPASS_COLOR;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.rotate((state.headingDeg * Math.PI) / 180);
+        // Degree ticks
+        for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6;
+            const inner = i % 3 === 0 ? radius * 0.78 : radius * 0.86;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+            ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+            ctx.stroke();
+        }
+
+        // Cardinal labels
+        ctx.fillStyle = CONFIG.COMPASS_COLOR;
+        ctx.font = '700 9px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('N', 0, -radius * 0.62);
+        ctx.fillText('S', 0, radius * 0.62);
+        ctx.fillText('E', radius * 0.62, 0);
+        ctx.fillText('W', -radius * 0.62, 0);
+
+        // Dynamic azimuth needle driven by Math.atan2(ship.vy, ship.vx)
+        ctx.rotate(state.needleAngleRad + Math.PI / 2);
 
         ctx.fillStyle = CONFIG.NEEDLE_NORTH_COLOR;
         ctx.beginPath();
-        ctx.moveTo(0, -radius * 0.72);
+        ctx.moveTo(0, -radius * 0.76);
         ctx.lineTo(5, 0);
         ctx.lineTo(-5, 0);
         ctx.closePath();
@@ -486,10 +515,16 @@
 
         ctx.fillStyle = CONFIG.NEEDLE_SOUTH_COLOR;
         ctx.beginPath();
-        ctx.moveTo(0, radius * 0.72);
+        ctx.moveTo(0, radius * 0.76);
         ctx.lineTo(5, 0);
         ctx.lineTo(-5, 0);
         ctx.closePath();
+        ctx.fill();
+
+        // Center pivot pin
+        ctx.fillStyle = CONFIG.COMPASS_COLOR;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
