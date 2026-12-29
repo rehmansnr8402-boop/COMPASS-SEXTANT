@@ -24,6 +24,9 @@
         NEEDLE_NORTH_COLOR: '#ef476f',
         NEEDLE_SOUTH_COLOR: '#eef3f8',
         SHIP_MAX_SPEED: 210,
+        DASH_SPEED_MULTIPLIER: 1.85,
+        BATTERY_DRAIN_RATE: 38,
+        BATTERY_RECHARGE_RATE: 14,
         SHIP_ACCEL: 8.5,
         SHIP_TURN_SPEED: 10,
         SHIP_RADIUS: 20
@@ -110,6 +113,8 @@
         laneRewardTimer: 0,
         lastRewardText: '',
         score: 0,
+        batteries: { a: 100, b: 100 },
+        dashActive: false,
         keys: new Set(),
         ship: {
             x: 0,
@@ -135,6 +140,10 @@
     const hudMirrors = document.getElementById('hud-mirrors');
     const hudLanes = document.getElementById('hud-lanes');
     const hudScore = document.getElementById('hud-score');
+    const hudBatA = document.getElementById('hud-bat-a');
+    const hudBatB = document.getElementById('hud-bat-b');
+    const batAFill = document.getElementById('bat-a-fill');
+    const batBFill = document.getElementById('bat-b-fill');
     const hudStatus = document.getElementById('hud-status');
 
     const startScreen = document.getElementById('start-screen');
@@ -247,8 +256,24 @@
             iy /= mag;
         }
 
-        const targetVx = ix * CONFIG.SHIP_MAX_SPEED;
-        const targetVy = iy * CONFIG.SHIP_MAX_SPEED;
+        const wantsDash = (state.keys.has('shift') || state.keys.has(' ')) && mag > 0;
+        const hasEnergy = state.batteries.a > 0 || state.batteries.b > 0;
+        state.dashActive = wantsDash && hasEnergy;
+
+        if (state.dashActive) {
+            if (state.batteries.a > 0) {
+                state.batteries.a = Math.max(0, state.batteries.a - CONFIG.BATTERY_DRAIN_RATE * dt);
+            } else {
+                state.batteries.b = Math.max(0, state.batteries.b - CONFIG.BATTERY_DRAIN_RATE * dt);
+            }
+        } else {
+            state.batteries.a = Math.min(100, state.batteries.a + CONFIG.BATTERY_RECHARGE_RATE * dt);
+            state.batteries.b = Math.min(100, state.batteries.b + CONFIG.BATTERY_RECHARGE_RATE * dt);
+        }
+
+        const speedMult = state.dashActive ? CONFIG.DASH_SPEED_MULTIPLIER : 1;
+        const targetVx = ix * CONFIG.SHIP_MAX_SPEED * speedMult;
+        const targetVy = iy * CONFIG.SHIP_MAX_SPEED * speedMult;
 
         ship.vx += (targetVx - ship.vx) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
         ship.vy += (targetVy - ship.vy) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
@@ -322,6 +347,15 @@
         hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
         hudLanes.textContent = `${clearedLanes} / ${SEA_LANES.length}`;
         hudScore.textContent = String(state.score);
+
+        const batA = Math.round(state.batteries.a);
+        const batB = Math.round(state.batteries.b);
+        hudBatA.textContent = `${batA}%`;
+        hudBatB.textContent = `${batB}%`;
+        batAFill.style.width = `${batA}%`;
+        batBFill.style.width = `${batB}%`;
+        batAFill.classList.toggle('low', batA <= 25);
+        batBFill.classList.toggle('low', batB <= 25);
 
         if (state.screen === 'PLAYING') {
             if (state.shoalHitTimer > 0) {
