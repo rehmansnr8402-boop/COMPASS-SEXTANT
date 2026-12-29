@@ -440,6 +440,23 @@
         });
 
         window.addEventListener('resize', resizeCanvas);
+
+        // Mobile / Touch button bindings
+        document.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
+            const key = btn.dataset.key;
+            const press = (e) => {
+                e.preventDefault();
+                state.keys.add(key);
+            };
+            const release = (e) => {
+                e.preventDefault();
+                state.keys.delete(key);
+            };
+            btn.addEventListener('pointerdown', press);
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('pointerleave', release);
+        });
     }
 
     // -------------------------------------------------------------------------
