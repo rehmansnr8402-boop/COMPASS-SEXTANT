@@ -46,9 +46,10 @@
     ];
 
     const HORIZON_MIRRORS = [
-        { id: 'M-1', nx: 0.32, ny: 0.62, angle: 0.2, targetAngle: 0.9, aligned: false },
-        { id: 'M-2', nx: 0.52, ny: 0.35, angle: 1.8, targetAngle: 0.4, aligned: false },
-        { id: 'M-3', nx: 0.78, ny: 0.52, angle: 0.5, targetAngle: 2.1, aligned: false }
+        { id: 'M-1', nx: 0.32, ny: 0.62, angle: 0.2, targetAngle: 0.9, aligned: false, minLevel: 1 },
+        { id: 'M-2', nx: 0.52, ny: 0.35, angle: 1.8, targetAngle: 0.4, aligned: false, minLevel: 1 },
+        { id: 'M-3', nx: 0.78, ny: 0.52, angle: 0.5, targetAngle: 2.1, aligned: false, minLevel: 1 },
+        { id: 'M-4', nx: 0.44, ny: 0.80, angle: 1.1, targetAngle: 2.5, aligned: false, minLevel: 3 }
     ];
 
     // Moving shoals with distinct movement patterns (placed away from spawn & mirrors)
@@ -113,6 +114,18 @@
             cleared: false,
             reward: 200,
             minLevel: 2
+        },
+        {
+            name: 'Tempest Crossing',
+            points: [
+                { nx: 0.18, ny: 0.78 },
+                { nx: 0.50, ny: 0.82 },
+                { nx: 0.82, ny: 0.78 }
+            ],
+            progress: 0,
+            cleared: false,
+            reward: 250,
+            minLevel: 3
         }
     ];
 
@@ -398,10 +411,11 @@
             updateStorms(dt);
         }
 
-        const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
+        const activeMirrors = HORIZON_MIRRORS.filter((m) => (m.minLevel || 1) <= state.selectedLevel);
+        const alignedCount = activeMirrors.filter((m) => m.aligned).length;
         const activeLanes = SEA_LANES.filter((l) => (l.minLevel || 1) <= state.selectedLevel);
         const clearedLanes = activeLanes.filter((l) => l.cleared).length;
-        hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
+        hudMirrors.textContent = `${alignedCount} / ${activeMirrors.length}`;
         hudLanes.textContent = `${clearedLanes} / ${activeLanes.length}`;
         hudScore.textContent = String(state.score);
 
@@ -423,19 +437,24 @@
             } else if (state.laneRewardTimer > 0) {
                 state.laneRewardTimer -= dt;
                 hudStatus.textContent = state.lastRewardText;
-            } else if (alignedCount === HORIZON_MIRRORS.length && clearedLanes === activeLanes.length) {
+            } else if (alignedCount === activeMirrors.length && clearedLanes === activeLanes.length) {
                 hudStatus.textContent = 'VOYAGE COMPLETE';
                 if (!state.levelCompleteShown) {
                     state.levelCompleteShown = true;
-                    completeTitle.textContent = `LEVEL ${state.selectedLevel} COMPLETE`;
-                    completeMessage.textContent = state.selectedLevel === 1
-                        ? 'You mastered basic navigation, compass alignment, and safe sea lanes!'
-                        : `You conquered ${state.selectedLevelName}!`;
+                    if (state.selectedLevel === 3) {
+                        completeTitle.textContent = 'VICTORY! MASTER NAVIGATOR';
+                        completeMessage.textContent = 'You conquered Tempest Seas, all declination storms, and every horizon mirror!';
+                    } else {
+                        completeTitle.textContent = `LEVEL ${state.selectedLevel} COMPLETE`;
+                        completeMessage.textContent = state.selectedLevel === 1
+                            ? 'You mastered basic navigation, compass alignment, and safe sea lanes!'
+                            : `You conquered ${state.selectedLevelName}!`;
+                    }
                     completeScore.textContent = String(state.score);
                     setScreen('LEVEL_COMPLETE');
                 }
             } else {
-                hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
+                hudStatus.textContent = alignedCount === activeMirrors.length ? 'COURSE CHARTED' : 'SAILING';
             }
         }
 
@@ -550,6 +569,7 @@
         const interactRange = 75;
 
         HORIZON_MIRRORS.forEach((m) => {
+            if ((m.minLevel || 1) > state.selectedLevel) return;
             const mx = m.nx * state.width;
             const my = m.ny * state.height;
             const dist = Math.hypot(ship.x - mx, ship.y - my);
@@ -851,6 +871,7 @@
         const interactRange = 75;
 
         HORIZON_MIRRORS.forEach((m) => {
+            if ((m.minLevel || 1) > state.selectedLevel) return;
             const mx = m.nx * state.width;
             const my = m.ny * state.height;
             const near = Math.hypot(ship.x - mx, ship.y - my) <= interactRange;
