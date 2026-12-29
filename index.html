@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COMPASS SEXTANT</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-wrapper">
+        <header id="game-header">
+            <h1 class="game-title">COMPASS SEXTANT</h1>
+            <div id="hud">
+                <span class="hud-item">HEADING: <strong id="hud-heading">000°</strong></span>
+                <span class="hud-item">LAT: <strong id="hud-lat">00.0° N</strong></span>
+                <span class="hud-item">STATUS: <strong id="hud-status">READY</strong></span>
+            </div>
+        </header>
+
+        <main id="canvas-container">
+            <canvas id="game-canvas" aria-label="Compass Sextant Game Canvas"></canvas>
+            <div id="overlay" class="overlay hidden">
+                <div class="overlay-content">
+                    <h2 id="overlay-title">COMPASS SEXTANT</h2>
+                    <p id="overlay-message">Navigate the stars and chart your course.</p>
+                    <button id="start-btn" type="button">SET SAIL</button>
+                </div>
+            </div>
+        </main>
+
+        <footer id="game-footer">
+            <span>Phase 1 &mdash; Project Initialization</span>
+            <span>Controls: Arrow Keys / WASD / Mouse</span>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
