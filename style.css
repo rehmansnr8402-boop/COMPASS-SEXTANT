@@ -1,5 +1,5 @@
 /* ==========================================================================
-   COMPASS SEXTANT - Nautical Theme & Start Screen Styles (Phase 2)
+   COMPASS SEXTANT - Nautical Theme & Responsive Layout Styles
    ========================================================================== */
 
 :root {
@@ -62,15 +62,45 @@ body {
 
 #hud {
     display: flex;
-    gap: 1.25rem;
+    align-items: center;
+    gap: 1rem;
     font-family: var(--font-mono);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--text-muted);
+    flex-wrap: wrap;
 }
 
 #hud strong {
     color: var(--accent-cyan);
     font-weight: 600;
+}
+
+.battery-hud {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.battery-bar {
+    width: 48px;
+    height: 8px;
+    background: rgba(4, 13, 24, 0.9);
+    border: 1px solid var(--border-brass-dim);
+    border-radius: 4px;
+    overflow: hidden;
+    display: inline-block;
+}
+
+.battery-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #06d6a0;
+    transition: width 0.08s linear, background-color 0.2s ease;
+}
+
+.battery-fill.low {
+    background: #ef476f;
 }
 
 #canvas-container {
@@ -93,11 +123,10 @@ body {
     height: 100%;
 }
 
-/* Overlays & Nautical Cards */
 .overlay {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at center, rgba(4, 13, 24, 0.35), rgba(2, 7, 14, 0.75));
+    background: radial-gradient(circle at center, rgba(4, 13, 24, 0.35), rgba(2, 7, 14, 0.78));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -205,7 +234,6 @@ body {
     background-color: rgba(20, 48, 80, 0.95);
 }
 
-/* Instructions */
 .instructions-list {
     list-style: none;
     text-align: left;
@@ -230,7 +258,6 @@ body {
     border-radius: 4px;
 }
 
-/* Level Selection */
 .level-grid {
     display: flex;
     flex-direction: column;
@@ -251,7 +278,7 @@ body {
     transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
-.level-btn:hover {
+.level-btn:hover:not(:disabled) {
     border-color: var(--border-brass);
 }
 
@@ -290,9 +317,8 @@ body {
     }
 
     #hud {
-        gap: 0.75rem;
-        font-size: 0.75rem;
-        flex-wrap: wrap;
+        gap: 0.6rem;
+        font-size: 0.72rem;
     }
 
     .nautical-card {
