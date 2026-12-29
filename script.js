@@ -47,6 +47,13 @@
         { id: 'M-3', nx: 0.78, ny: 0.52, angle: 0.5, targetAngle: 2.1, aligned: false }
     ];
 
+    // Moving shoals with distinct movement patterns (placed away from spawn & mirrors)
+    const SHOALS = [
+        { pattern: 'horizontal', baseNx: 0.42, baseNy: 0.72, amp: 0.08, speed: 1.2, phase: 0, radius: 22, x: 0, y: 0 },
+        { pattern: 'vertical', baseNx: 0.64, baseNy: 0.42, amp: 0.09, speed: 1.4, phase: 1.5, radius: 20, x: 0, y: 0 },
+        { pattern: 'orbit', baseNx: 0.26, baseNy: 0.50, amp: 0.05, speed: 1.1, phase: 0.7, radius: 18, x: 0, y: 0 }
+    ];
+
     // -------------------------------------------------------------------------
     // 2. Game State
     // -------------------------------------------------------------------------
@@ -62,6 +69,7 @@
         headingDeg: 0,
         needleAngleRad: -Math.PI / 2,
         latitudeDeg: 14.5,
+        shoalHitTimer: 0,
         keys: new Set(),
         ship: {
             x: 0,
@@ -263,16 +271,62 @@
         if (state.screen === 'PLAYING') {
             updateShip(dt);
             updateMirrors(dt);
+            updateShoals(dt);
         }
 
         const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
         hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
         if (state.screen === 'PLAYING') {
-            hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
+            if (state.shoalHitTimer > 0) {
+                state.shoalHitTimer -= dt;
+                hudStatus.textContent = 'SHOAL HIT!';
+            } else {
+                hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
+            }
         }
 
         hudHeading.textContent = `${String(Math.round(state.headingDeg)).padStart(3, '0')}°`;
         hudLat.textContent = `${state.latitudeDeg.toFixed(1)}° N`;
+    }
+
+    function updateShoals() {
+        const ship = state.ship;
+        const t = state.elapsedTime;
+
+        SHOALS.forEach((s) => {
+            const cx = s.baseNx * state.width;
+            const cy = s.baseNy * state.height;
+            const ampPx = s.amp * Math.min(state.width, state.height);
+
+            if (s.pattern === 'horizontal') {
+                s.x = cx + Math.sin(t * s.speed + s.phase) * ampPx;
+                s.y = cy;
+            } else if (s.pattern === 'vertical') {
+                s.x = cx;
+                s.y = cy + Math.sin(t * s.speed + s.phase) * ampPx;
+            } else {
+                s.x = cx + Math.cos(t * s.speed + s.phase) * ampPx;
+                s.y = cy + Math.sin(t * s.speed + s.phase) * ampPx;
+            }
+
+            // Accurate circle-to-circle ship-to-shoal collision detection
+            const dx = ship.x - s.x;
+            const dy = ship.y - s.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = CONFIG.SHIP_RADIUS + s.radius;
+
+            if (dist < minDist && dist > 0.001) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = minDist - dist;
+
+                ship.x += nx * overlap;
+                ship.y += ny * overlap;
+                ship.vx = nx * 120;
+                ship.vy = ny * 120;
+                state.shoalHitTimer = 0.6;
+            }
+        });
     }
 
     function updateMirrors(dt) {
@@ -622,6 +676,36 @@
         });
     }
 
+    function drawShoals() {
+        SHOALS.forEach((s) => {
+            ctx.save();
+            ctx.translate(s.x, s.y);
+
+            // Outer foam warning ring
+            ctx.strokeStyle = 'rgba(239, 71, 111, 0.45)';
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, s.radius + 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Shallow sandbar body
+            ctx.fillStyle = 'rgba(194, 168, 120, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner shoal core
+            ctx.fillStyle = 'rgba(239, 71, 111, 0.35)';
+            ctx.beginPath();
+            ctx.arc(0, 0, s.radius * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        });
+    }
+
     function render() {
         drawOceanBackground();
         drawSeaChart();
@@ -629,6 +713,7 @@
         if (state.screen === 'PLAYING') {
             ISLANDS.forEach(drawIsland);
             drawNavigationMarkers();
+            drawShoals();
             drawHorizonMirrors();
             drawShip();
             drawCompassRose(54, 54, 28);
