@@ -1,7 +1,7 @@
 /**
- * COMPASS SEXTANT - Cartographer 2D Ocean Environment (Phase 3)
- * Renders animated ocean waves, sea chart graticules, rhumb lines,
- * islands with contours, and navigation markers.
+ * COMPASS SEXTANT - Player-Controlled Exploration Ship (Phase 4)
+ * Smooth WASD/Arrow movement, velocity-based rotation, boundary clamping,
+ * and animated wake trails.
  */
 
 (() => {
@@ -23,41 +23,18 @@
         COMPASS_COLOR: '#d4a64a',
         NEEDLE_NORTH_COLOR: '#ef476f',
         NEEDLE_SOUTH_COLOR: '#eef3f8',
-        ROTATION_SPEED: 120
+        SHIP_MAX_SPEED: 210,
+        SHIP_ACCEL: 8.5,
+        SHIP_TURN_SPEED: 10,
+        SHIP_RADIUS: 20
     };
 
-    // Normalized (0..1) island definitions for responsive placement
     const ISLANDS = [
-        {
-            name: 'Isle of Astrolabe',
-            nx: 0.22,
-            ny: 0.34,
-            rx: 58,
-            ry: 40,
-            rotation: -0.25,
-            hasBeacon: true
-        },
-        {
-            name: 'Coral Atoll',
-            nx: 0.76,
-            ny: 0.28,
-            rx: 46,
-            ry: 32,
-            rotation: 0.4,
-            hasBeacon: false
-        },
-        {
-            name: 'Cape Meridian',
-            nx: 0.72,
-            ny: 0.74,
-            rx: 68,
-            ry: 44,
-            rotation: -0.15,
-            hasBeacon: true
-        }
+        { name: 'Isle of Astrolabe', nx: 0.22, ny: 0.34, rx: 58, ry: 40, rotation: -0.25, hasBeacon: true },
+        { name: 'Coral Atoll', nx: 0.76, ny: 0.28, rx: 46, ry: 32, rotation: 0.4, hasBeacon: false },
+        { name: 'Cape Meridian', nx: 0.72, ny: 0.74, rx: 68, ry: 44, rotation: -0.15, hasBeacon: true }
     ];
 
-    // Normalized (0..1) navigation buoys / waypoints
     const MARKERS = [
         { label: 'W-1', nx: 0.38, ny: 0.48 },
         { label: 'N-4', nx: 0.54, ny: 0.25 },
@@ -68,7 +45,7 @@
     // 2. Game State
     // -------------------------------------------------------------------------
     const state = {
-        screen: 'MENU', // 'MENU' | 'INSTRUCTIONS' | 'LEVELS' | 'PLAYING'
+        screen: 'MENU',
         selectedLevel: 1,
         selectedLevelName: 'Calm Waters',
         lastTimestamp: 0,
@@ -78,7 +55,16 @@
         dpr: window.devicePixelRatio || 1,
         headingDeg: 0,
         latitudeDeg: 14.5,
-        keys: new Set()
+        keys: new Set(),
+        ship: {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            angle: -Math.PI / 2,
+            initialized: false,
+            wake: []
+        }
     };
 
     // -------------------------------------------------------------------------
@@ -151,6 +137,15 @@
         canvas.height = Math.floor(state.height * state.dpr);
 
         ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+        if (!state.ship.initialized) {
+            state.ship.x = state.width * 0.5;
+            state.ship.y = state.height * 0.5;
+            state.ship.initialized = true;
+        } else {
+            state.ship.x = Math.min(Math.max(CONFIG.SHIP_RADIUS, state.ship.x), state.width - CONFIG.SHIP_RADIUS);
+            state.ship.y = Math.min(Math.max(CONFIG.SHIP_RADIUS, state.ship.y), state.height - CONFIG.SHIP_RADIUS);
+        }
     }
 
     function bindInput() {
@@ -170,21 +165,94 @@
     }
 
     // -------------------------------------------------------------------------
-    // 6. Update Logic
+    // 6. Update Logic (Ship Movement, Rotation, Boundary & Wake)
     // -------------------------------------------------------------------------
+    function lerpAngle(current, target, t) {
+        let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return current + diff * Math.min(1, t);
+    }
+
+    function updateShip(dt) {
+        const ship = state.ship;
+        let ix = 0;
+        let iy = 0;
+
+        if (state.keys.has('arrowleft') || state.keys.has('a')) ix -= 1;
+        if (state.keys.has('arrowright') || state.keys.has('d')) ix += 1;
+        if (state.keys.has('arrowup') || state.keys.has('w')) iy -= 1;
+        if (state.keys.has('arrowdown') || state.keys.has('s')) iy += 1;
+
+        const mag = Math.hypot(ix, iy);
+        if (mag > 0) {
+            ix /= mag;
+            iy /= mag;
+        }
+
+        const targetVx = ix * CONFIG.SHIP_MAX_SPEED;
+        const targetVy = iy * CONFIG.SHIP_MAX_SPEED;
+
+        ship.vx += (targetVx - ship.vx) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
+        ship.vy += (targetVy - ship.vy) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
+
+        ship.x += ship.vx * dt;
+        ship.y += ship.vy * dt;
+
+        // Boundary detection & clamping
+        const pad = CONFIG.SHIP_RADIUS + 6;
+        if (ship.x < pad) {
+            ship.x = pad;
+            ship.vx = 0;
+        } else if (ship.x > state.width - pad) {
+            ship.x = state.width - pad;
+            ship.vx = 0;
+        }
+
+        if (ship.y < pad) {
+            ship.y = pad;
+            ship.vy = 0;
+        } else if (ship.y > state.height - pad) {
+            ship.y = state.height - pad;
+            ship.vy = 0;
+        }
+
+        const speed = Math.hypot(ship.vx, ship.vy);
+        if (speed > 8) {
+            const targetAngle = Math.atan2(ship.vy, ship.vx);
+            ship.angle = lerpAngle(ship.angle, targetAngle, CONFIG.SHIP_TURN_SPEED * dt);
+
+            // Spawn wake particles behind the stern
+            if (Math.random() < 0.65) {
+                ship.wake.push({
+                    x: ship.x - Math.cos(ship.angle) * 16,
+                    y: ship.y - Math.sin(ship.angle) * 16,
+                    radius: 3,
+                    alpha: 0.55
+                });
+            }
+        }
+
+        // Update wake particles
+        for (let i = ship.wake.length - 1; i >= 0; i--) {
+            const w = ship.wake[i];
+            w.radius += 14 * dt;
+            w.alpha -= 0.7 * dt;
+            if (w.alpha <= 0) {
+                ship.wake.splice(i, 1);
+            }
+        }
+
+        // Convert ship angle to nautical heading (0° = North / Up)
+        const deg = ((ship.angle * 180) / Math.PI + 90 + 360) % 360;
+        state.headingDeg = deg;
+        state.latitudeDeg = 14.5 + (0.5 - ship.y / Math.max(1, state.height)) * 10;
+    }
+
     function update(dt) {
         state.elapsedTime += dt;
 
         if (state.screen === 'PLAYING') {
-            const turnLeft = state.keys.has('arrowleft') || state.keys.has('a');
-            const turnRight = state.keys.has('arrowright') || state.keys.has('d');
-
-            if (turnLeft) {
-                state.headingDeg = (state.headingDeg - CONFIG.ROTATION_SPEED * dt + 360) % 360;
-            }
-            if (turnRight) {
-                state.headingDeg = (state.headingDeg + CONFIG.ROTATION_SPEED * dt) % 360;
-            }
+            updateShip(dt);
         }
 
         hudHeading.textContent = `${String(Math.round(state.headingDeg)).padStart(3, '0')}°`;
@@ -192,7 +260,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 7. Rendering: Ocean, Sea Chart, Islands, Markers, Compass
+    // 7. Rendering
     // -------------------------------------------------------------------------
     function drawOceanBackground() {
         const grad = ctx.createLinearGradient(0, 0, 0, state.height);
@@ -242,7 +310,6 @@
             ctx.stroke();
         }
 
-        // Rhumb lines radiating from chart center
         const cx = state.width * 0.5;
         const cy = state.height * 0.5;
         const maxR = Math.hypot(state.width, state.height);
@@ -270,25 +337,21 @@
         ctx.translate(x, y);
         ctx.rotate(island.rotation);
 
-        // Shallow reef halo
         ctx.fillStyle = 'rgba(76, 201, 240, 0.16)';
         ctx.beginPath();
         ctx.ellipse(0, 0, rx * 1.28, ry * 1.28, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Sandy shoreline
         ctx.fillStyle = '#c2a878';
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Lush interior
         ctx.fillStyle = '#2d6a4f';
         ctx.beginPath();
         ctx.ellipse(0, 0, rx * 0.78, ry * 0.75, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Topographic contour
         ctx.strokeStyle = 'rgba(212, 166, 74, 0.45)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -297,13 +360,11 @@
 
         ctx.restore();
 
-        // Island label
         ctx.fillStyle = 'rgba(238, 243, 248, 0.85)';
         ctx.font = '600 11px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(island.name.toUpperCase(), x, y + ry + 18);
 
-        // Lighthouse / Beacon pulse
         if (island.hasBeacon) {
             const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 3);
             ctx.fillStyle = `rgba(255, 209, 102, ${0.35 + pulse * 0.55})`;
@@ -315,7 +376,6 @@
 
     function drawNavigationMarkers() {
         ctx.save();
-        // Dotted sea route connecting markers
         ctx.strokeStyle = 'rgba(76, 201, 240, 0.35)';
         ctx.setLineDash([5, 6]);
         ctx.lineWidth = 1.5;
@@ -329,7 +389,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Buoy markers
         MARKERS.forEach((m, idx) => {
             const mx = m.nx * state.width;
             const my = m.ny * state.height;
@@ -355,19 +414,64 @@
         ctx.restore();
     }
 
+    function drawShip() {
+        const ship = state.ship;
+
+        // Wake ripples
+        ship.wake.forEach((w) => {
+            ctx.strokeStyle = `rgba(76, 201, 240, ${w.alpha})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+            ctx.stroke();
+        });
+
+        const bob = Math.sin(state.elapsedTime * 3.5) * 1.5;
+
+        ctx.save();
+        ctx.translate(ship.x, ship.y + bob);
+        ctx.rotate(ship.angle);
+
+        // Wooden hull
+        ctx.fillStyle = '#8d5b2d';
+        ctx.strokeStyle = '#d4a64a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.quadraticCurveTo(6, 11, -16, 8);
+        ctx.lineTo(-18, -8);
+        ctx.quadraticCurveTo(6, -11, 20, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Main sail
+        ctx.fillStyle = '#eef3f8';
+        ctx.beginPath();
+        ctx.moveTo(4, -12);
+        ctx.quadraticCurveTo(10, 0, 4, 12);
+        ctx.lineTo(-2, 10);
+        ctx.quadraticCurveTo(3, 0, -2, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Mast
+        ctx.fillStyle = '#d4a64a';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
     function drawCompassRose(cx, cy, radius) {
         ctx.save();
         ctx.translate(cx, cy);
 
         ctx.strokeStyle = CONFIG.COMPASS_COLOR;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.85, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.rotate((state.headingDeg * Math.PI) / 180);
@@ -375,16 +479,16 @@
         ctx.fillStyle = CONFIG.NEEDLE_NORTH_COLOR;
         ctx.beginPath();
         ctx.moveTo(0, -radius * 0.72);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(-8, 0);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(-5, 0);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = CONFIG.NEEDLE_SOUTH_COLOR;
         ctx.beginPath();
         ctx.moveTo(0, radius * 0.72);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(-8, 0);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(-5, 0);
         ctx.closePath();
         ctx.fill();
 
@@ -398,11 +502,8 @@
         if (state.screen === 'PLAYING') {
             ISLANDS.forEach(drawIsland);
             drawNavigationMarkers();
-
-            const cx = state.width / 2;
-            const cy = state.height / 2;
-            const radius = Math.min(state.width, state.height) * 0.16;
-            drawCompassRose(cx, cy, radius);
+            drawShip();
+            drawCompassRose(54, 54, 28);
         }
     }
 
