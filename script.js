@@ -41,6 +41,12 @@
         { label: 'E-7', nx: 0.62, ny: 0.58 }
     ];
 
+    const HORIZON_MIRRORS = [
+        { id: 'M-1', nx: 0.32, ny: 0.62, angle: 0.2, targetAngle: 0.9, aligned: false },
+        { id: 'M-2', nx: 0.52, ny: 0.35, angle: 1.8, targetAngle: 0.4, aligned: false },
+        { id: 'M-3', nx: 0.78, ny: 0.52, angle: 0.5, targetAngle: 2.1, aligned: false }
+    ];
+
     // -------------------------------------------------------------------------
     // 2. Game State
     // -------------------------------------------------------------------------
@@ -78,6 +84,7 @@
     const hudLevel = document.getElementById('hud-level');
     const hudHeading = document.getElementById('hud-heading');
     const hudLat = document.getElementById('hud-lat');
+    const hudMirrors = document.getElementById('hud-mirrors');
     const hudStatus = document.getElementById('hud-status');
 
     const startScreen = document.getElementById('start-screen');
@@ -255,10 +262,38 @@
 
         if (state.screen === 'PLAYING') {
             updateShip(dt);
+            updateMirrors(dt);
+        }
+
+        const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
+        hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
+        if (state.screen === 'PLAYING') {
+            hudStatus.textContent = alignedCount === HORIZON_MIRRORS.length ? 'COURSE CHARTED' : 'SAILING';
         }
 
         hudHeading.textContent = `${String(Math.round(state.headingDeg)).padStart(3, '0')}°`;
         hudLat.textContent = `${state.latitudeDeg.toFixed(1)}° N`;
+    }
+
+    function updateMirrors(dt) {
+        const ship = state.ship;
+        const rotSpeed = 1.8;
+        const interactRange = 75;
+
+        HORIZON_MIRRORS.forEach((m) => {
+            const mx = m.nx * state.width;
+            const my = m.ny * state.height;
+            const dist = Math.hypot(ship.x - mx, ship.y - my);
+
+            if (dist <= interactRange) {
+                if (state.keys.has('q')) m.angle -= rotSpeed * dt;
+                if (state.keys.has('e')) m.angle += rotSpeed * dt;
+            }
+
+            let diff = Math.abs(((m.angle - m.targetAngle + Math.PI) % (Math.PI * 2)) - Math.PI);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            m.aligned = diff < 0.16;
+        });
     }
 
     // -------------------------------------------------------------------------
@@ -530,6 +565,63 @@
         ctx.restore();
     }
 
+    function drawHorizonMirrors() {
+        const ship = state.ship;
+        const interactRange = 75;
+
+        HORIZON_MIRRORS.forEach((m) => {
+            const mx = m.nx * state.width;
+            const my = m.ny * state.height;
+            const near = Math.hypot(ship.x - mx, ship.y - my) <= interactRange;
+
+            ctx.save();
+            ctx.translate(mx, my);
+
+            // Interaction radius ring
+            ctx.strokeStyle = m.aligned
+                ? 'rgba(76, 201, 240, 0.55)'
+                : near
+                    ? 'rgba(212, 166, 74, 0.65)'
+                    : 'rgba(212, 166, 74, 0.2)';
+            ctx.lineWidth = near ? 2 : 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Target alignment guide
+            ctx.save();
+            ctx.rotate(m.targetAngle);
+            ctx.strokeStyle = 'rgba(76, 201, 240, 0.35)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(-22, 0);
+            ctx.lineTo(22, 0);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+
+            // Rotatable mirror bar
+            ctx.save();
+            ctx.rotate(m.angle);
+            ctx.strokeStyle = m.aligned ? '#4cc9f0' : '#d4a64a';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-16, 0);
+            ctx.lineTo(16, 0);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.restore();
+
+            // Label / prompt
+            ctx.font = '600 10px ui-monospace, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = m.aligned ? '#4cc9f0' : '#eef3f8';
+            const statusText = m.aligned ? `${m.id} ALIGNED` : near ? `${m.id} [Q/E]` : m.id;
+            ctx.fillText(statusText, mx, my + 38);
+        });
+    }
+
     function render() {
         drawOceanBackground();
         drawSeaChart();
@@ -537,6 +629,7 @@
         if (state.screen === 'PLAYING') {
             ISLANDS.forEach(drawIsland);
             drawNavigationMarkers();
+            drawHorizonMirrors();
             drawShip();
             drawCompassRose(54, 54, 28);
         }
