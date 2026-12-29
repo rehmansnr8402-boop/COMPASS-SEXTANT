@@ -155,6 +155,8 @@
         levelCompleteShown: false,
         batteries: { a: 100, b: 100 },
         dashActive: false,
+        soundMuted: false,
+        particles: [],
         keys: new Set(),
         ship: {
             x: 0,
@@ -212,7 +214,71 @@
     const btnGameoverMenu = document.getElementById('btn-gameover-menu');
     const btnRestartGame = document.getElementById('btn-restart-game');
     const btnVictoryMenu = document.getElementById('btn-victory-menu');
+    const btnSound = document.getElementById('btn-sound');
     const levelButtons = document.querySelectorAll('.level-btn');
+
+    // -------------------------------------------------------------------------
+    // 3b. Web Audio Sound Engine & Visual Particles
+    // -------------------------------------------------------------------------
+    const Sound = (() => {
+        let audioCtx = null;
+
+        function ensureCtx() {
+            if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        function playTone(freq, duration, type = 'sine', gainVal = 0.08) {
+            if (state.soundMuted) return;
+            const ac = ensureCtx();
+            if (!ac) return;
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, ac.currentTime);
+            gain.gain.setValueAtTime(gainVal, ac.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start();
+            osc.stop(ac.currentTime + duration);
+        }
+
+        return {
+            click: () => playTone(520, 0.06, 'triangle', 0.06),
+            mirrorAligned: () => {
+                playTone(587.33, 0.14, 'sine', 0.08);
+                setTimeout(() => playTone(880, 0.22, 'sine', 0.08), 80);
+            },
+            hit: () => playTone(130, 0.18, 'sawtooth', 0.07),
+            victory: () => {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    setTimeout(() => playTone(f, 0.25, 'triangle', 0.08), i * 110);
+                });
+            }
+        };
+    })();
+
+    function spawnBurst(x, y, color, count = 16) {
+        for (let i = 0; i < count; i++) {
+            const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+            const spd = 45 + Math.random() * 90;
+            state.particles.push({
+                x,
+                y,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                life: 0.7 + Math.random() * 0.4,
+                maxLife: 1.1,
+                color
+            });
+        }
+    }
 
     // -------------------------------------------------------------------------
     // 4. Screen & Menu Management
@@ -319,6 +385,18 @@
             btn.addEventListener('click', () => {
                 selectLevel(Number(btn.dataset.level));
             });
+        });
+
+        btnSound.addEventListener('click', () => {
+            state.soundMuted = !state.soundMuted;
+            btnSound.textContent = state.soundMuted ? 'SOUND: OFF' : 'SOUND: ON';
+            if (!state.soundMuted) Sound.click();
+        });
+
+        document.querySelectorAll('button').forEach((b) => {
+            if (b.id !== 'btn-sound') {
+                b.addEventListener('click', () => Sound.click());
+            }
         });
 
         syncLevelButtons();
@@ -477,6 +555,7 @@
             updateSeaLanes();
             updateStorms(dt);
         }
+        updateParticles(dt);
 
         const activeMirrors = HORIZON_MIRRORS.filter((m) => (m.minLevel || 1) <= state.selectedLevel);
         const alignedCount = activeMirrors.filter((m) => m.aligned).length;
@@ -521,9 +600,23 @@
                 hudStatus.textContent = 'VOYAGE COMPLETE';
                 if (!state.levelCompleteShown) {
                     state.levelCompleteShown = true;
+                    Sound.victory();
+                    spawnBurst(state.width * 0.5, state.height * 0.5, '#ffd166', 28);
                     if (state.selectedLevel === 1) {
                         state.unlockedLevel = Math.max(state.unlockedLevel, 2);
-                        syncLevelButtons();
+                        btnSound.addEventListener('click', () => {
+            state.soundMuted = !state.soundMuted;
+            btnSound.textContent = state.soundMuted ? 'SOUND: OFF' : 'SOUND: ON';
+            if (!state.soundMuted) Sound.click();
+        });
+
+        document.querySelectorAll('button').forEach((b) => {
+            if (b.id !== 'btn-sound') {
+                b.addEventListener('click', () => Sound.click());
+            }
+        });
+
+        syncLevelButtons();
                         completeTitle.textContent = 'LEVEL 1 COMPLETED';
                         completeMessage.textContent = 'You mastered basic navigation, compass alignment, and safe sea lanes!';
                         btnNextLevel.textContent = 'Next Level (Level 2)';
@@ -531,7 +624,19 @@
                         setScreen('LEVEL_COMPLETE');
                     } else if (state.selectedLevel === 2) {
                         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
-                        syncLevelButtons();
+                        btnSound.addEventListener('click', () => {
+            state.soundMuted = !state.soundMuted;
+            btnSound.textContent = state.soundMuted ? 'SOUND: OFF' : 'SOUND: ON';
+            if (!state.soundMuted) Sound.click();
+        });
+
+        document.querySelectorAll('button').forEach((b) => {
+            if (b.id !== 'btn-sound') {
+                b.addEventListener('click', () => Sound.click());
+            }
+        });
+
+        syncLevelButtons();
                         completeTitle.textContent = 'LEVEL 2 COMPLETED';
                         completeMessage.textContent = 'You conquered Trade Winds!';
                         btnNextLevel.textContent = 'Next Level (Level 3)';
@@ -650,6 +755,7 @@
                 ship.vy = ny * 120;
                 if (state.shoalHitTimer <= 0) {
                     state.hull = Math.max(0, state.hull - 34);
+                    Sound.hit();
                 }
                 state.shoalHitTimer = 0.6;
             }
@@ -672,9 +778,14 @@
                 if (state.keys.has('e')) m.angle += rotSpeed * dt;
             }
 
+            const wasAligned = m.aligned;
             let diff = Math.abs(((m.angle - m.targetAngle + Math.PI) % (Math.PI * 2)) - Math.PI);
             if (diff > Math.PI) diff = Math.PI * 2 - diff;
             m.aligned = diff < 0.16;
+            if (m.aligned && !wasAligned) {
+                Sound.mirrorAligned();
+                spawnBurst(mx, my, '#4cc9f0', 18);
+            }
         });
     }
 
@@ -1165,6 +1276,29 @@
         });
     }
 
+    function updateParticles(dt) {
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+                state.particles.splice(i, 1);
+            }
+        }
+    }
+
+    function drawParticles() {
+        state.particles.forEach((p) => {
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+    }
+
     function render() {
         drawOceanBackground();
         drawSeaChart();
@@ -1177,6 +1311,7 @@
             drawStorms();
             drawHorizonMirrors();
             drawShip();
+            drawParticles();
             drawCompassRose(54, 54, 28);
 
             if (state.selectedLevel === 1) {
