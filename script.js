@@ -150,6 +150,7 @@
         laneRewardTimer: 0,
         lastRewardText: '',
         score: 0,
+        hull: 100,
         timeRemaining: 120,
         levelCompleteShown: false,
         batteries: { a: 100, b: 100 },
@@ -180,6 +181,7 @@
     const hudLanes = document.getElementById('hud-lanes');
     const hudScore = document.getElementById('hud-score');
     const hudTime = document.getElementById('hud-time');
+    const hudHull = document.getElementById('hud-hull');
     const hudBatA = document.getElementById('hud-bat-a');
     const hudBatB = document.getElementById('hud-bat-b');
     const batAFill = document.getElementById('bat-a-fill');
@@ -190,6 +192,8 @@
     const instructionsScreen = document.getElementById('instructions-screen');
     const levelsScreen = document.getElementById('levels-screen');
     const levelCompleteScreen = document.getElementById('level-complete-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const gameoverReason = document.getElementById('gameover-reason');
     const completeTitle = document.getElementById('complete-title');
     const completeMessage = document.getElementById('complete-message');
     const completeScore = document.getElementById('complete-score');
@@ -202,6 +206,8 @@
     const btnLevelsBack = document.getElementById('btn-levels-back');
     const btnNextLevel = document.getElementById('btn-next-level');
     const btnCompleteMenu = document.getElementById('btn-complete-menu');
+    const btnRetry = document.getElementById('btn-retry');
+    const btnGameoverMenu = document.getElementById('btn-gameover-menu');
     const levelButtons = document.querySelectorAll('.level-btn');
 
     // -------------------------------------------------------------------------
@@ -213,13 +219,28 @@
         instructionsScreen.classList.toggle('hidden', nextScreen !== 'INSTRUCTIONS');
         levelsScreen.classList.toggle('hidden', nextScreen !== 'LEVELS');
         levelCompleteScreen.classList.toggle('hidden', nextScreen !== 'LEVEL_COMPLETE');
+        gameOverScreen.classList.toggle('hidden', nextScreen !== 'GAME_OVER');
 
-        hudStatus.textContent = nextScreen === 'PLAYING' ? 'SAILING' : nextScreen === 'LEVEL_COMPLETE' ? 'COMPLETE' : 'MENU';
+        hudStatus.textContent = nextScreen === 'PLAYING'
+            ? 'SAILING'
+            : nextScreen === 'LEVEL_COMPLETE'
+                ? 'COMPLETE'
+                : nextScreen === 'GAME_OVER'
+                    ? 'FAILED'
+                    : 'MENU';
+    }
+
+    function triggerGameOver(reason) {
+        gameoverReason.textContent = reason;
+        setScreen('GAME_OVER');
     }
 
     function resetLevelState() {
         state.levelCompleteShown = false;
         state.timeRemaining = 120;
+        state.hull = 100;
+        state.shoalHitTimer = 0;
+        state.stormActiveHit = false;
         state.batteries.a = 100;
         state.batteries.b = 100;
         state.ship.x = state.width * 0.5;
@@ -265,6 +286,11 @@
         btnInstructionsBack.addEventListener('click', () => setScreen('MENU'));
         btnLevelsBack.addEventListener('click', () => setScreen('MENU'));
         btnCompleteMenu.addEventListener('click', () => setScreen('MENU'));
+        btnRetry.addEventListener('click', () => {
+            resetLevelState();
+            setScreen('PLAYING');
+        });
+        btnGameoverMenu.addEventListener('click', () => setScreen('MENU'));
         btnNextLevel.addEventListener('click', () => {
             if (state.selectedLevel === 1 && state.unlockedLevel >= 2) {
                 selectLevel(2);
@@ -451,6 +477,15 @@
         const mins = Math.floor(state.timeRemaining / 60);
         const secs = Math.floor(state.timeRemaining % 60);
         hudTime.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        hudHull.textContent = `${Math.max(0, Math.round(state.hull))}%`;
+
+        if (state.screen === 'PLAYING') {
+            if (state.hull <= 0) {
+                triggerGameOver('Your vessel hull was destroyed by ocean hazards.');
+            } else if (state.timeRemaining <= 0) {
+                triggerGameOver('Time expired before charting the course.');
+            }
+        }
 
         const batA = Math.round(state.batteries.a);
         const batB = Math.round(state.batteries.b);
@@ -553,6 +588,7 @@
                 const dist = Math.hypot(ship.x - st.x, ship.y - st.y);
                 if (dist < effRadius) {
                     state.stormActiveHit = true;
+                    state.hull = Math.max(0, state.hull - 22 * dt);
                     ship.vx *= Math.max(0, 1 - 2.2 * dt);
                     ship.vy *= Math.max(0, 1 - 2.2 * dt);
                     state.needleAngleRad += Math.sin(t * 18) * 1.4 * dt;
@@ -599,6 +635,9 @@
                 ship.y += ny * overlap;
                 ship.vx = nx * 120;
                 ship.vy = ny * 120;
+                if (state.shoalHitTimer <= 0) {
+                    state.hull = Math.max(0, state.hull - 34);
+                }
                 state.shoalHitTimer = 0.6;
             }
         });
