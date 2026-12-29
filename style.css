@@ -330,3 +330,63 @@ body {
         font-size: 1.4rem;
     }
 }
+
+/* Mobile / Touch Controls */
+#touch-controls {
+    display: none;
+    position: absolute;
+    inset: auto 0 0.75rem 0;
+    padding: 0 0.85rem;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 5;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    #touch-controls {
+        display: flex;
+    }
+}
+
+.touch-dpad,
+.touch-actions {
+    pointer-events: auto;
+    display: flex;
+    gap: 0.4rem;
+}
+
+.touch-dpad {
+    flex-direction: column;
+    align-items: center;
+}
+
+.dpad-mid {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.touch-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+    border: 1px solid rgba(212, 166, 74, 0.55);
+    background: rgba(11, 27, 46, 0.72);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.9rem;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.touch-btn:active {
+    background: rgba(76, 201, 240, 0.35);
+    border-color: var(--accent-cyan);
+}
+
+.touch-dash {
+    width: 64px;
+    color: var(--accent-cyan);
+}
