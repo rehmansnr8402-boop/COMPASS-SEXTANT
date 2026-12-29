@@ -117,10 +117,24 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Final Victory Modal (All Levels Completed) -->
+            <div id="victory-screen" class="overlay hidden">
+                <div class="nautical-card">
+                    <div class="card-emblem" aria-hidden="true">&#9813;</div>
+                    <h2 class="modal-title">CONGRATULATIONS!</h2>
+                    <p class="start-subtitle">All Levels Completed! You have mastered the Compass Sextant.</p>
+                    <p class="selected-level-badge">Total Score: <strong id="victory-score">0</strong></p>
+                    <div class="menu-buttons">
+                        <button id="btn-restart-game" class="btn btn-primary" type="button">Restart Game</button>
+                        <button id="btn-victory-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <footer id="game-footer">
-            <span>Phase 17 &mdash; Collision and Failure System</span>
+            <span>Phase 18 &mdash; Completion and Victory Screens</span>
             <span>Move: WASD / Arrows &bull; Dash: Space &bull; Mirror: Q / E &bull; Esc: Menu</span>
         </footer>
     </div>
