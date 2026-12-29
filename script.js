@@ -136,6 +136,7 @@
         screen: 'MENU',
         selectedLevel: 1,
         selectedLevelName: 'Calm Waters',
+        unlockedLevel: 1,
         lastTimestamp: 0,
         elapsedTime: 0,
         width: 0,
@@ -226,6 +227,31 @@
         SEA_LANES.forEach((l) => { l.progress = 0; l.cleared = false; });
     }
 
+    function syncLevelButtons() {
+        levelButtons.forEach((btn) => {
+            const lvl = Number(btn.dataset.level);
+            const locked = lvl > state.unlockedLevel;
+            btn.disabled = locked;
+            btn.style.opacity = locked ? '0.45' : '1';
+            btn.style.cursor = locked ? 'not-allowed' : 'pointer';
+        });
+    }
+
+    function selectLevel(lvl) {
+        if (lvl > state.unlockedLevel) return;
+        const targetBtn = Array.from(levelButtons).find((b) => Number(b.dataset.level) === lvl);
+        if (!targetBtn) return;
+
+        levelButtons.forEach((b) => b.classList.remove('active'));
+        targetBtn.classList.add('active');
+
+        state.selectedLevel = lvl;
+        state.selectedLevelName = targetBtn.dataset.name;
+
+        menuSelectedLevel.textContent = `Level ${state.selectedLevel} — ${state.selectedLevelName}`;
+        hudLevel.textContent = `${state.selectedLevel} - ${state.selectedLevelName}`;
+    }
+
     function bindMenuEvents() {
         btnPlay.addEventListener('click', () => {
             resetLevelState();
@@ -237,25 +263,24 @@
         btnLevelsBack.addEventListener('click', () => setScreen('MENU'));
         btnCompleteMenu.addEventListener('click', () => setScreen('MENU'));
         btnNextLevel.addEventListener('click', () => {
-            const nextLvl = state.selectedLevel < 3 ? state.selectedLevel + 1 : 1;
-            const targetBtn = Array.from(levelButtons).find((b) => Number(b.dataset.level) === nextLvl);
-            if (targetBtn) targetBtn.click();
+            if (state.selectedLevel === 1 && state.unlockedLevel >= 2) {
+                selectLevel(2);
+            } else if (state.selectedLevel === 2 && state.unlockedLevel >= 3) {
+                selectLevel(3);
+            } else {
+                selectLevel(1);
+            }
             resetLevelState();
             setScreen('PLAYING');
         });
 
         levelButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
-                levelButtons.forEach((b) => b.classList.remove('active'));
-                btn.classList.add('active');
-
-                state.selectedLevel = Number(btn.dataset.level);
-                state.selectedLevelName = btn.dataset.name;
-
-                menuSelectedLevel.textContent = `Level ${state.selectedLevel} — ${state.selectedLevelName}`;
-                hudLevel.textContent = `${state.selectedLevel} - ${state.selectedLevelName}`;
+                selectLevel(Number(btn.dataset.level));
             });
         });
+
+        syncLevelButtons();
     }
 
     // -------------------------------------------------------------------------
@@ -441,14 +466,22 @@
                 hudStatus.textContent = 'VOYAGE COMPLETE';
                 if (!state.levelCompleteShown) {
                     state.levelCompleteShown = true;
-                    if (state.selectedLevel === 3) {
+                    if (state.selectedLevel === 1) {
+                        state.unlockedLevel = Math.max(state.unlockedLevel, 2);
+                        syncLevelButtons();
+                        completeTitle.textContent = 'LEVEL 1 COMPLETE';
+                        completeMessage.textContent = 'You mastered basic navigation, compass alignment, and safe sea lanes!';
+                        btnNextLevel.textContent = 'Next Level (Level 2)';
+                    } else if (state.selectedLevel === 2) {
+                        state.unlockedLevel = Math.max(state.unlockedLevel, 3);
+                        syncLevelButtons();
+                        completeTitle.textContent = 'LEVEL 2 COMPLETE';
+                        completeMessage.textContent = 'You conquered Trade Winds!';
+                        btnNextLevel.textContent = 'Next Level (Level 3)';
+                    } else {
                         completeTitle.textContent = 'VICTORY! MASTER NAVIGATOR';
                         completeMessage.textContent = 'You conquered Tempest Seas, all declination storms, and every horizon mirror!';
-                    } else {
-                        completeTitle.textContent = `LEVEL ${state.selectedLevel} COMPLETE`;
-                        completeMessage.textContent = state.selectedLevel === 1
-                            ? 'You mastered basic navigation, compass alignment, and safe sea lanes!'
-                            : `You conquered ${state.selectedLevelName}!`;
+                        btnNextLevel.textContent = 'Play Again (Level 1)';
                     }
                     completeScore.textContent = String(state.score);
                     setScreen('LEVEL_COMPLETE');
