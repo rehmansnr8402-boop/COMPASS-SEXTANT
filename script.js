@@ -193,10 +193,12 @@
     const levelsScreen = document.getElementById('levels-screen');
     const levelCompleteScreen = document.getElementById('level-complete-screen');
     const gameOverScreen = document.getElementById('game-over-screen');
+    const victoryScreen = document.getElementById('victory-screen');
     const gameoverReason = document.getElementById('gameover-reason');
     const completeTitle = document.getElementById('complete-title');
     const completeMessage = document.getElementById('complete-message');
     const completeScore = document.getElementById('complete-score');
+    const victoryScore = document.getElementById('victory-score');
     const menuSelectedLevel = document.getElementById('menu-selected-level');
 
     const btnPlay = document.getElementById('btn-play');
@@ -208,6 +210,8 @@
     const btnCompleteMenu = document.getElementById('btn-complete-menu');
     const btnRetry = document.getElementById('btn-retry');
     const btnGameoverMenu = document.getElementById('btn-gameover-menu');
+    const btnRestartGame = document.getElementById('btn-restart-game');
+    const btnVictoryMenu = document.getElementById('btn-victory-menu');
     const levelButtons = document.querySelectorAll('.level-btn');
 
     // -------------------------------------------------------------------------
@@ -220,10 +224,11 @@
         levelsScreen.classList.toggle('hidden', nextScreen !== 'LEVELS');
         levelCompleteScreen.classList.toggle('hidden', nextScreen !== 'LEVEL_COMPLETE');
         gameOverScreen.classList.toggle('hidden', nextScreen !== 'GAME_OVER');
+        victoryScreen.classList.toggle('hidden', nextScreen !== 'VICTORY');
 
         hudStatus.textContent = nextScreen === 'PLAYING'
             ? 'SAILING'
-            : nextScreen === 'LEVEL_COMPLETE'
+            : nextScreen === 'LEVEL_COMPLETE' || nextScreen === 'VICTORY'
                 ? 'COMPLETE'
                 : nextScreen === 'GAME_OVER'
                     ? 'FAILED'
@@ -291,6 +296,13 @@
             setScreen('PLAYING');
         });
         btnGameoverMenu.addEventListener('click', () => setScreen('MENU'));
+        btnVictoryMenu.addEventListener('click', () => setScreen('MENU'));
+        btnRestartGame.addEventListener('click', () => {
+            state.score = 0;
+            selectLevel(1);
+            resetLevelState();
+            setScreen('PLAYING');
+        });
         btnNextLevel.addEventListener('click', () => {
             if (state.selectedLevel === 1 && state.unlockedLevel >= 2) {
                 selectLevel(2);
@@ -512,22 +524,23 @@
                     if (state.selectedLevel === 1) {
                         state.unlockedLevel = Math.max(state.unlockedLevel, 2);
                         syncLevelButtons();
-                        completeTitle.textContent = 'LEVEL 1 COMPLETE';
+                        completeTitle.textContent = 'LEVEL 1 COMPLETED';
                         completeMessage.textContent = 'You mastered basic navigation, compass alignment, and safe sea lanes!';
                         btnNextLevel.textContent = 'Next Level (Level 2)';
+                        completeScore.textContent = String(state.score);
+                        setScreen('LEVEL_COMPLETE');
                     } else if (state.selectedLevel === 2) {
                         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
                         syncLevelButtons();
-                        completeTitle.textContent = 'LEVEL 2 COMPLETE';
+                        completeTitle.textContent = 'LEVEL 2 COMPLETED';
                         completeMessage.textContent = 'You conquered Trade Winds!';
                         btnNextLevel.textContent = 'Next Level (Level 3)';
+                        completeScore.textContent = String(state.score);
+                        setScreen('LEVEL_COMPLETE');
                     } else {
-                        completeTitle.textContent = 'VICTORY! MASTER NAVIGATOR';
-                        completeMessage.textContent = 'You conquered Tempest Seas, all declination storms, and every horizon mirror!';
-                        btnNextLevel.textContent = 'Play Again (Level 1)';
+                        victoryScore.textContent = String(state.score);
+                        setScreen('VICTORY');
                     }
-                    completeScore.textContent = String(state.score);
-                    setScreen('LEVEL_COMPLETE');
                 }
             } else {
                 hudStatus.textContent = alignedCount === activeMirrors.length ? 'COURSE CHARTED' : 'SAILING';
