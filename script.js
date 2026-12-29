@@ -58,6 +58,12 @@
         { pattern: 'orbit', baseNx: 0.26, baseNy: 0.50, amp: 0.05, speed: 1.1, phase: 0.7, radius: 18, x: 0, y: 0 }
     ];
 
+    // Dynamic declination storms (scaled by selectedLevel)
+    const STORMS = [
+        { baseNx: 0.36, baseNy: 0.44, radius: 52, speed: 0.55, phase: 0, x: 0, y: 0, status: 'CALM' },
+        { baseNx: 0.66, baseNy: 0.58, radius: 58, speed: 0.7, phase: 2.2, x: 0, y: 0, status: 'CALM' },
+        { baseNx: 0.54, baseNy: 0.28, radius: 62, speed: 0.85, phase: 4.1, x: 0, y: 0, status: 'CALM' }
+    ];
     // Safe sea lanes threading between moving shoals
     const SEA_LANES = [
         {
@@ -111,6 +117,7 @@
         needleAngleRad: -Math.PI / 2,
         latitudeDeg: 14.5,
         shoalHitTimer: 0,
+        stormActiveHit: false,
         laneRewardTimer: 0,
         lastRewardText: '',
         score: 0,
@@ -342,6 +349,7 @@
             updateMirrors(dt);
             updateShoals(dt);
             updateSeaLanes();
+            updateStorms(dt);
         }
 
         const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
@@ -363,6 +371,8 @@
             if (state.shoalHitTimer > 0) {
                 state.shoalHitTimer -= dt;
                 hudStatus.textContent = 'SHOAL HIT!';
+            } else if (state.stormActiveHit) {
+                hudStatus.textContent = 'DECLINATION STORM!';
             } else if (state.laneRewardTimer > 0) {
                 state.laneRewardTimer -= dt;
                 hudStatus.textContent = state.lastRewardText;
@@ -398,6 +408,41 @@
                 }
             }
         });
+    }
+
+    function updateStorms(dt) {
+        const level = state.selectedLevel;
+        const activeCount = level; // 1 storm in L1, 2 in L2, 3 in L3
+        const t = state.elapsedTime;
+        const ship = state.ship;
+        state.stormActiveHit = false;
+
+        for (let i = 0; i < STORMS.length; i++) {
+            const st = STORMS[i];
+            if (i >= activeCount) {
+                st.status = 'INACTIVE';
+                continue;
+            }
+
+            const speedMult = 1 + (level - 1) * 0.35;
+            const cycle = (t * 0.25 * speedMult + st.phase) % 3;
+            st.status = cycle < 1 ? 'WARNING' : cycle < 2.2 ? 'ACTIVE' : 'CALM';
+
+            const amp = 0.08 * Math.min(state.width, state.height);
+            st.x = st.baseNx * state.width + Math.cos(t * st.speed * speedMult + st.phase) * amp;
+            st.y = st.baseNy * state.height + Math.sin(t * st.speed * speedMult + st.phase) * amp * 0.6;
+
+            if (st.status === 'ACTIVE') {
+                const effRadius = st.radius + (level - 1) * 8;
+                const dist = Math.hypot(ship.x - st.x, ship.y - st.y);
+                if (dist < effRadius) {
+                    state.stormActiveHit = true;
+                    ship.vx *= Math.max(0, 1 - 2.2 * dt);
+                    ship.vy *= Math.max(0, 1 - 2.2 * dt);
+                    state.needleAngleRad += Math.sin(t * 18) * 1.4 * dt;
+                }
+            }
+        }
     }
 
     function updateShoals() {
@@ -899,6 +944,52 @@
         });
     }
 
+    function drawStorms() {
+        const level = state.selectedLevel;
+        STORMS.forEach((st) => {
+            if (st.status === 'INACTIVE' || st.status === 'CALM') return;
+
+            const effRadius = st.radius + (level - 1) * 8;
+            const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 6);
+
+            ctx.save();
+            ctx.translate(st.x, st.y);
+
+            if (st.status === 'WARNING') {
+                ctx.strokeStyle = `rgba(255, 209, 102, ${0.45 + pulse * 0.45})`;
+                ctx.setLineDash([6, 6]);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, effRadius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#ffd166';
+                ctx.font = '700 10px ui-monospace, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('STORM APPROACHING', 0, -effRadius - 8);
+            } else if (st.status === 'ACTIVE') {
+                ctx.fillStyle = `rgba(114, 9, 183, ${0.22 + pulse * 0.14})`;
+                ctx.beginPath();
+                ctx.arc(0, 0, effRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(239, 71, 111, 0.75)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, effRadius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ef476f';
+                ctx.font = '700 10px ui-monospace, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('DECLINATION STORM', 0, -effRadius - 8);
+            }
+
+            ctx.restore();
+        });
+    }
+
     function render() {
         drawOceanBackground();
         drawSeaChart();
@@ -908,6 +999,7 @@
             drawSeaLanes();
             drawNavigationMarkers();
             drawShoals();
+            drawStorms();
             drawHorizonMirrors();
             drawShip();
             drawCompassRose(54, 54, 28);
