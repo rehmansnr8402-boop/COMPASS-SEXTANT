@@ -150,6 +150,7 @@
         laneRewardTimer: 0,
         lastRewardText: '',
         score: 0,
+        timeRemaining: 120,
         levelCompleteShown: false,
         batteries: { a: 100, b: 100 },
         dashActive: false,
@@ -178,6 +179,7 @@
     const hudMirrors = document.getElementById('hud-mirrors');
     const hudLanes = document.getElementById('hud-lanes');
     const hudScore = document.getElementById('hud-score');
+    const hudTime = document.getElementById('hud-time');
     const hudBatA = document.getElementById('hud-bat-a');
     const hudBatB = document.getElementById('hud-bat-b');
     const batAFill = document.getElementById('bat-a-fill');
@@ -217,6 +219,7 @@
 
     function resetLevelState() {
         state.levelCompleteShown = false;
+        state.timeRemaining = 120;
         state.batteries.a = 100;
         state.batteries.b = 100;
         state.ship.x = state.width * 0.5;
@@ -429,6 +432,7 @@
         state.elapsedTime += dt;
 
         if (state.screen === 'PLAYING') {
+            state.timeRemaining = Math.max(0, state.timeRemaining - dt);
             updateShip(dt);
             updateMirrors(dt);
             updateShoals(dt);
@@ -443,6 +447,10 @@
         hudMirrors.textContent = `${alignedCount} / ${activeMirrors.length}`;
         hudLanes.textContent = `${clearedLanes} / ${activeLanes.length}`;
         hudScore.textContent = String(state.score);
+
+        const mins = Math.floor(state.timeRemaining / 60);
+        const secs = Math.floor(state.timeRemaining % 60);
+        hudTime.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
         const batA = Math.round(state.batteries.a);
         const batB = Math.round(state.batteries.b);
