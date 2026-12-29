@@ -11,26 +11,75 @@
         <header id="game-header">
             <h1 class="game-title">COMPASS SEXTANT</h1>
             <div id="hud">
+                <span class="hud-item">LEVEL: <strong id="hud-level">1 - Calm Waters</strong></span>
                 <span class="hud-item">HEADING: <strong id="hud-heading">000°</strong></span>
-                <span class="hud-item">LAT: <strong id="hud-lat">00.0° N</strong></span>
-                <span class="hud-item">STATUS: <strong id="hud-status">READY</strong></span>
+                <span class="hud-item">LAT: <strong id="hud-lat">14.5° N</strong></span>
+                <span class="hud-item">STATUS: <strong id="hud-status">MENU</strong></span>
             </div>
         </header>
 
         <main id="canvas-container">
             <canvas id="game-canvas" aria-label="Compass Sextant Game Canvas"></canvas>
-            <div id="overlay" class="overlay hidden">
-                <div class="overlay-content">
-                    <h2 id="overlay-title">COMPASS SEXTANT</h2>
-                    <p id="overlay-message">Navigate the stars and chart your course.</p>
-                    <button id="start-btn" type="button">SET SAIL</button>
+
+            <!-- Start Screen Overlay -->
+            <div id="start-screen" class="overlay">
+                <div class="nautical-card">
+                    <div class="card-emblem" aria-hidden="true">&#9737;</div>
+                    <h2 class="start-title">COMPASS SEXTANT</h2>
+                    <p class="start-subtitle">Chart the stars. Master the seas.</p>
+                    <p class="selected-level-badge">Selected: <strong id="menu-selected-level">Level 1 &mdash; Calm Waters</strong></p>
+
+                    <div class="menu-buttons">
+                        <button id="btn-play" class="btn btn-primary" type="button">Play Game</button>
+                        <button id="btn-levels" class="btn btn-secondary" type="button">Level Selection</button>
+                        <button id="btn-instructions" class="btn btn-secondary" type="button">Instructions</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Instructions Modal -->
+            <div id="instructions-screen" class="overlay hidden">
+                <div class="nautical-card">
+                    <h2 class="modal-title">NAVIGATOR'S GUIDE</h2>
+                    <ul class="instructions-list">
+                        <li><strong>Steer Heading:</strong> Use <code>Arrow Left / Right</code> or <code>A / D</code> to rotate your compass needle.</li>
+                        <li><strong>Chart Course:</strong> Align your vessel's bearing with the celestial target.</li>
+                        <li><strong>Return to Port:</strong> Press <code>Esc</code> during navigation to return to the start screen.</li>
+                    </ul>
+                    <div class="menu-buttons">
+                        <button id="btn-instructions-back" class="btn btn-primary" type="button">Back to Menu</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Level Selection Modal -->
+            <div id="levels-screen" class="overlay hidden">
+                <div class="nautical-card">
+                    <h2 class="modal-title">SELECT VOYAGE</h2>
+                    <div class="level-grid">
+                        <button class="level-btn active" data-level="1" data-name="Calm Waters" type="button">
+                            <span class="level-num">Level 1</span>
+                            <span class="level-name">Calm Waters</span>
+                        </button>
+                        <button class="level-btn" data-level="2" data-name="Trade Winds" type="button">
+                            <span class="level-num">Level 2</span>
+                            <span class="level-name">Trade Winds</span>
+                        </button>
+                        <button class="level-btn" data-level="3" data-name="Tempest Seas" type="button">
+                            <span class="level-num">Level 3</span>
+                            <span class="level-name">Tempest Seas</span>
+                        </button>
+                    </div>
+                    <div class="menu-buttons">
+                        <button id="btn-levels-back" class="btn btn-secondary" type="button">Back to Menu</button>
+                    </div>
                 </div>
             </div>
         </main>
 
         <footer id="game-footer">
-            <span>Phase 1 &mdash; Project Initialization</span>
-            <span>Controls: Arrow Keys / WASD / Mouse</span>
+            <span>Phase 2 &mdash; Start Screen</span>
+            <span>Controls: Arrow Keys / WASD &bull; Esc: Menu</span>
         </footer>
     </div>
 
