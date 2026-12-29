@@ -24,10 +24,11 @@
         NEEDLE_NORTH_COLOR: '#ef476f',
         NEEDLE_SOUTH_COLOR: '#eef3f8',
         SHIP_MAX_SPEED: 210,
-        DASH_SPEED_MULTIPLIER: 1.85,
+        DASH_SPEED_MULTIPLIER: 2.0,
         BATTERY_DRAIN_RATE: 38,
         BATTERY_RECHARGE_RATE: 14,
         SHIP_ACCEL: 8.5,
+        SHIP_DASH_ACCEL: 15,
         SHIP_TURN_SPEED: 10,
         SHIP_RADIUS: 20
     };
@@ -256,7 +257,7 @@
             iy /= mag;
         }
 
-        const wantsDash = (state.keys.has('shift') || state.keys.has(' ')) && mag > 0;
+        const wantsDash = state.keys.has(' ') && mag > 0;
         const hasEnergy = state.batteries.a > 0 || state.batteries.b > 0;
         state.dashActive = wantsDash && hasEnergy;
 
@@ -272,11 +273,12 @@
         }
 
         const speedMult = state.dashActive ? CONFIG.DASH_SPEED_MULTIPLIER : 1;
+        const accel = state.dashActive ? CONFIG.SHIP_DASH_ACCEL : CONFIG.SHIP_ACCEL;
         const targetVx = ix * CONFIG.SHIP_MAX_SPEED * speedMult;
         const targetVy = iy * CONFIG.SHIP_MAX_SPEED * speedMult;
 
-        ship.vx += (targetVx - ship.vx) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
-        ship.vy += (targetVy - ship.vy) * Math.min(1, CONFIG.SHIP_ACCEL * dt);
+        ship.vx += (targetVx - ship.vx) * Math.min(1, accel * dt);
+        ship.vy += (targetVy - ship.vy) * Math.min(1, accel * dt);
 
         ship.x += ship.vx * dt;
         ship.y += ship.vy * dt;
@@ -631,6 +633,18 @@
         ctx.save();
         ctx.translate(ship.x, ship.y + bob);
         ctx.rotate(ship.angle);
+
+        // High-speed dash wake aura
+        if (state.dashActive) {
+            ctx.strokeStyle = 'rgba(76, 201, 240, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(26, 0);
+            ctx.lineTo(-14, 15);
+            ctx.moveTo(26, 0);
+            ctx.lineTo(-14, -15);
+            ctx.stroke();
+        }
 
         // Wooden hull
         ctx.fillStyle = '#8d5b2d';
