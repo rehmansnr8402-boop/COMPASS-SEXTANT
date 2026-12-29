@@ -53,9 +53,11 @@
 
     // Moving shoals with distinct movement patterns (placed away from spawn & mirrors)
     const SHOALS = [
-        { pattern: 'horizontal', baseNx: 0.42, baseNy: 0.72, amp: 0.08, speed: 1.2, phase: 0, radius: 22, x: 0, y: 0 },
-        { pattern: 'vertical', baseNx: 0.64, baseNy: 0.42, amp: 0.09, speed: 1.4, phase: 1.5, radius: 20, x: 0, y: 0 },
-        { pattern: 'orbit', baseNx: 0.26, baseNy: 0.50, amp: 0.05, speed: 1.1, phase: 0.7, radius: 18, x: 0, y: 0 }
+        { pattern: 'horizontal', baseNx: 0.42, baseNy: 0.72, amp: 0.08, speed: 1.2, phase: 0, radius: 22, x: 0, y: 0, minLevel: 1 },
+        { pattern: 'vertical', baseNx: 0.64, baseNy: 0.42, amp: 0.09, speed: 1.4, phase: 1.5, radius: 20, x: 0, y: 0, minLevel: 1 },
+        { pattern: 'orbit', baseNx: 0.26, baseNy: 0.50, amp: 0.05, speed: 1.1, phase: 0.7, radius: 18, x: 0, y: 0, minLevel: 1 },
+        { pattern: 'horizontal', baseNx: 0.55, baseNy: 0.22, amp: 0.10, speed: 1.6, phase: 2.1, radius: 20, x: 0, y: 0, minLevel: 2 },
+        { pattern: 'orbit', baseNx: 0.70, baseNy: 0.66, amp: 0.07, speed: 1.5, phase: 1.1, radius: 19, x: 0, y: 0, minLevel: 2 }
     ];
 
     // Dynamic declination storms (scaled by selectedLevel)
@@ -97,7 +99,20 @@
             ],
             progress: 0,
             cleared: false,
-            reward: 150
+            reward: 150,
+            minLevel: 1
+        },
+        {
+            name: 'Trade Split North',
+            points: [
+                { nx: 0.20, ny: 0.26 },
+                { nx: 0.40, ny: 0.16 },
+                { nx: 0.62, ny: 0.20 }
+            ],
+            progress: 0,
+            cleared: false,
+            reward: 200,
+            minLevel: 2
         }
     ];
 
@@ -384,9 +399,10 @@
         }
 
         const alignedCount = HORIZON_MIRRORS.filter((m) => m.aligned).length;
-        const clearedLanes = SEA_LANES.filter((l) => l.cleared).length;
+        const activeLanes = SEA_LANES.filter((l) => (l.minLevel || 1) <= state.selectedLevel);
+        const clearedLanes = activeLanes.filter((l) => l.cleared).length;
         hudMirrors.textContent = `${alignedCount} / ${HORIZON_MIRRORS.length}`;
-        hudLanes.textContent = `${clearedLanes} / ${SEA_LANES.length}`;
+        hudLanes.textContent = `${clearedLanes} / ${activeLanes.length}`;
         hudScore.textContent = String(state.score);
 
         const batA = Math.round(state.batteries.a);
@@ -407,7 +423,7 @@
             } else if (state.laneRewardTimer > 0) {
                 state.laneRewardTimer -= dt;
                 hudStatus.textContent = state.lastRewardText;
-            } else if (alignedCount === HORIZON_MIRRORS.length && clearedLanes === SEA_LANES.length) {
+            } else if (alignedCount === HORIZON_MIRRORS.length && clearedLanes === activeLanes.length) {
                 hudStatus.textContent = 'VOYAGE COMPLETE';
                 if (!state.levelCompleteShown) {
                     state.levelCompleteShown = true;
@@ -432,7 +448,7 @@
         const checkpointRadius = 34;
 
         SEA_LANES.forEach((lane) => {
-            if (lane.cleared) return;
+            if ((lane.minLevel || 1) > state.selectedLevel || lane.cleared) return;
 
             const targetPt = lane.points[lane.progress];
             const tx = targetPt.nx * state.width;
@@ -491,6 +507,7 @@
         const levelSpeedScale = state.selectedLevel === 1 ? 0.7 : 1 + (state.selectedLevel - 1) * 0.25;
 
         SHOALS.forEach((s) => {
+            if ((s.minLevel || 1) > state.selectedLevel) return;
             const cx = s.baseNx * state.width;
             const cy = s.baseNy * state.height;
             const ampPx = s.amp * Math.min(state.width, state.height);
@@ -888,6 +905,7 @@
 
     function drawShoals() {
         SHOALS.forEach((s) => {
+            if ((s.minLevel || 1) > state.selectedLevel) return;
             ctx.save();
             ctx.translate(s.x, s.y);
 
@@ -918,6 +936,7 @@
 
     function drawSeaLanes() {
         SEA_LANES.forEach((lane) => {
+            if ((lane.minLevel || 1) > state.selectedLevel) return;
             ctx.save();
 
             // Safe corridor band
