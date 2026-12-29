@@ -18,6 +18,7 @@
                 <span class="hud-item">LANES: <strong id="hud-lanes">0 / 3</strong></span>
                 <span class="hud-item">SCORE: <strong id="hud-score">0</strong></span>
                 <span class="hud-item">TIME: <strong id="hud-time">02:00</strong></span>
+                <span class="hud-item">HULL: <strong id="hud-hull">100%</strong></span>
                 <span class="hud-item battery-hud">
                     BAT-A:
                     <span class="battery-bar"><span id="bat-a-fill" class="battery-fill"></span></span>
@@ -103,10 +104,23 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Game Over Modal -->
+            <div id="game-over-screen" class="overlay hidden">
+                <div class="nautical-card">
+                    <div class="card-emblem" aria-hidden="true">&#9888;</div>
+                    <h2 class="modal-title">VOYAGE FAILED</h2>
+                    <p id="gameover-reason" class="start-subtitle">Your vessel was lost at sea.</p>
+                    <div class="menu-buttons">
+                        <button id="btn-retry" class="btn btn-primary" type="button">Retry Voyage</button>
+                        <button id="btn-gameover-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <footer id="game-footer">
-            <span>Phase 16 &mdash; HUD and Score System</span>
+            <span>Phase 17 &mdash; Collision and Failure System</span>
             <span>Move: WASD / Arrows &bull; Dash: Space &bull; Mirror: Q / E &bull; Esc: Menu</span>
         </footer>
     </div>
